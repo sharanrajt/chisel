@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="assets/logo.png" alt="chisel logo" width="140" />
+  <img src="assets/logo.png" alt="chisel" width="420" />
 </p>
-
-<h1 align="center">chisel</h1>
 
 <p align="center">
   A small, dependency-light Go software-engineering agent harness, inspired by
