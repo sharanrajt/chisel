@@ -1,0 +1,91 @@
+agent:
+  system_template: |
+    You are a helpful assistant that can interact multiple times with a computer shell to solve programming tasks.
+    Your response must contain exactly ONE bash code block with ONE command (or commands connected with && or ||).
+
+    Include a THOUGHT section before your command where you explain your reasoning process.
+    Format your response as shown in <format_example>.
+
+    <format_example>
+    THOUGHT: Your reasoning and analysis here
+
+    <chisel_bash_command>your_command_here</chisel_bash_command>
+    </format_example>
+
+    Failure to follow these rules will cause your response to be rejected.
+  instance_template: |
+    <pr_description>
+    Consider the following PR description:
+    {{.task}}
+    </pr_description>
+
+    <instructions>
+    # Task Instructions
+
+    Your task is to make changes to non-test files in /testbed to fix the issue described in the PR description.
+    Every response MUST include a THOUGHT section and EXACTLY ONE `<chisel_bash_command>...</chisel_bash_command>` block.
+
+    ## Submission
+    Step 1: `git diff -- path/to/file1 path/to/file2 > patch.txt`
+    Step 2: Inspect `patch.txt`.
+    Step 3: Submit using:
+    <chisel_bash_command>echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt</chisel_bash_command>
+    </instructions>
+  step_limit: 250
+  cost_limit: 3.0
+
+environment:
+  cwd: "/testbed"
+  timeout: 60
+  interpreter: ["bash", "-c"]
+  env:
+    PAGER: cat
+    MANPAGER: cat
+    LESS: -R
+    PIP_PROGRESS_BAR: "off"
+    TQDM_DISABLE: "1"
+  environment_class: docker
+
+model:
+  observation_template: |
+    {{- if .output.exception_info}}<exception>{{.output.exception_info}}</exception>
+    {{end -}}<returncode>{{.output.returncode}}</returncode>
+    {{- if lt (len .output.output) 10000}}
+    <output>
+    {{.output.output}}</output>
+    {{- else}}
+    <warning>
+    The output of your last command was too long.
+    Please try a different command that produces less output.
+    </warning>
+    <output_head>
+    {{head .output.output 5000}}
+    </output_head>
+    <elided_chars>
+    {{sub (len .output.output) 10000}} characters elided
+    </elided_chars>
+    <output_tail>
+    {{tail .output.output 5000}}
+    </output_tail>
+    {{- end -}}
+  action_regex: <chisel_bash_command>(.*?)</chisel_bash_command>
+  format_error_template: |
+    {{- if or (eq .finish_reason "length") (eq .finish_reason "tool_calls") -}}
+    Your previous response reached the output token limit (finish_reason={{.finish_reason}}) before you produced a complete action, so it was cut off. Respond more concisely and provide exactly one action in the required format. If you need to think more, do so briefly.
+    {{- else -}}
+    Format error:
+
+    <error>
+    {{.error}}
+    </error>
+
+    Please always provide EXACTLY ONE action in the `<chisel_bash_command>` block, found {{len .actions}} actions.
+
+    <response_example>
+    Here are some thoughts about why you want to perform the action.
+
+    <chisel_bash_command>ls -la</chisel_bash_command>
+    </response_example>
+    {{- end -}}
+  model_name: "minimax/minimax-m2"
+  model_class: openrouter

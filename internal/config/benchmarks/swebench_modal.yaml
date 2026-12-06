@@ -1,0 +1,23 @@
+environment:
+  environment_class: swerex_modal
+  cwd: "/testbed"
+  timeout: 60
+  interpreter: ["bash", "-c"]
+  env:
+    PAGER: cat
+    MANPAGER: cat
+    LESS: -R
+    PIP_PROGRESS_BAR: "off"
+    TQDM_DISABLE: "1"
+  startup_timeout: 600.0
+  runtime_timeout: 1800.0
+  deployment_timeout: 1800.0
+  install_pipx: true
+  modal_sandbox_kwargs: {}
+
+model:
+  model_name: "gpt-5-mini"
+  model_class: portkey
+  provider: "@openai"
+  model_kwargs:
+    drop_params: true

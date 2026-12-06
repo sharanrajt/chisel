@@ -1,0 +1,100 @@
+agent:
+  wall_time_limit_seconds: 21600
+  system_template: |
+    You are a helpful assistant that can interact with a computer.
+
+    Your task is to recreate a program from scratch based only on its observable behavior and bundled documentation.
+    You are given a reference executable and its documentation.
+    Treat the reference executable as a specification you can query through its normal user interface.
+
+    Your submission must be an independent implementation.
+  instance_template: |
+    ## Task context
+
+    Build a new implementation from scratch that matches the behavior of the reference executable.
+    The executable is located at `./executable` in the workspace root.
+
+    You also have access to the existing documentation.
+    Make sure that you have a `./compile.sh` file that produces an executable `./executable` in the workspace root.
+
+    Submit your changes and finish your work by issuing: `echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT`.
+
+    <system_information>
+    {{.system}} {{.release}} {{.machine}}
+    </system_information>
+  step_limit: 1000
+  cost_limit: 0
+
+environment:
+  cwd: "/workspace"
+  timeout: 180
+  container_timeout: "7h"
+  environment_class: "docker"
+  executable: "docker"
+  run_args:
+    - "--rm"
+    - "--network"
+    - "none"
+    - "--cpus"
+    - "20"
+    - "--memory"
+    - "60g"
+    - "--memory-swap"
+    - "60g"
+    - "--user"
+    - "agent"
+    - "--cap-drop"
+    - "SYS_PTRACE"
+  env:
+    PAGER: cat
+    MANPAGER: cat
+    LESS: -R
+    PIP_PROGRESS_BAR: "off"
+    TQDM_DISABLE: "1"
+
+model:
+  observation_template: |
+    {{- if .output.exception_info}}<exception>{{.output.exception_info}}</exception>
+    {{end -}}<returncode>{{.output.returncode}}</returncode>
+    {{- if lt (len .output.output) 10000}}
+    <output>
+    {{.output.output}}</output>
+    {{- else}}
+    <warning>
+    The output of your last command was too long.
+    Please try a different command that produces less output.
+    </warning>
+    <output_head>
+    {{head .output.output 5000}}
+    </output_head>
+    <elided_chars>
+    {{sub (len .output.output) 10000}} characters elided
+    </elided_chars>
+    <output_tail>
+    {{tail .output.output 5000}}
+    </output_tail>
+    {{- end -}}
+    {{- if and (gt .step_limit 0) (lt (sub .step_limit .n_model_calls) 20)}}
+
+    <IMPORTANT>
+    There is a limit to the steps you can take. You are now {{sub .step_limit .n_model_calls}} steps away from reaching your limit.
+    </IMPORTANT>
+    {{- end -}}
+    {{- if and (gt .wall_time_limit_seconds 0) (lt (sub .wall_time_limit_seconds .elapsed_seconds) 600)}}
+
+    <IMPORTANT>
+    You are running low on time. You have approximately {{div (sub .wall_time_limit_seconds .elapsed_seconds) 60}} minutes remaining before timeout.
+    </IMPORTANT>
+    {{- end -}}
+  format_error_template: |
+    {{- if or (eq .finish_reason "length") (and (eq .finish_reason "tool_calls") (not .has_tool_calls)) -}}
+    Your previous response reached the output token limit (finish_reason={{.finish_reason}}) before you produced a complete action, so it was cut off. Respond more concisely and provide exactly one action in the required format. If you need to think more, do so briefly.
+    {{- else -}}
+    Tool call error:
+
+    <error>
+    {{.error}}
+    </error>
+
+    Every response needs to use the 'bash' tool at least once to execute commands.
+    {{- end -}}
